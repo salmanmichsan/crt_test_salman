@@ -16,6 +16,18 @@ class UpdateProductRequest extends FormRequest
     }
 
     /**
+     * Buang tanda petik tunggal dari nama sebelum divalidasi.
+     */
+    protected function prepareForValidation(): void
+    {
+        if (is_string($this->input('name'))) {
+            $this->merge([
+                'name' => str_replace("'", '', $this->string('name')->toString()),
+            ]);
+        }
+    }
+
+    /**
      * Get the validation rules that apply to the request.
      *
      * @return array<string, ValidationRule|array<mixed>|string>
@@ -24,7 +36,7 @@ class UpdateProductRequest extends FormRequest
     {
         return [
             'name' => ['sometimes', 'required', 'string', 'max:255'],
-            'picture' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'picture' => ['sometimes', 'nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
             'description' => ['sometimes', 'nullable', 'string'],
             'price' => ['sometimes', 'required', 'integer', 'min:0'],
             'stock' => ['sometimes', 'required', 'integer', 'min:0'],
