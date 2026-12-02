@@ -2,19 +2,22 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
-use App\Http\Resources\ProductResource;
-use App\Models\Product;
 use App\Http\Requests\StoreProductRequest;
 use App\Http\Requests\UpdateProductRequest;
-use Illuminate\Http\Response;
-use Illuminate\Http\ApplicationException;
-
+use App\Http\Resources\ProductResource;
+use App\Models\Product;
+use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Storage;
 
 class ProductController extends Controller
 {
     private const SORTABLE = ['name', 'stock', 'price', 'created_at'];
+
+    private const PICTURE_DISK = 'public';
+
+    private const PICTURE_DIRECTORY = 'products';
 
     public function index(Request $request): AnonymousResourceCollection
     {
@@ -37,55 +40,58 @@ class ProductController extends Controller
         return ProductResource::collection($products);
     }
 
-    public function show($id): ProductResource
+    public function show(string $id): ProductResource
     {
-        
-        $product = Product::find($id);
-
-        if (!$product) {
-            
-            throw new ApplicationException(404, 'Product not found');
-        }
+        $product = Product::find($id) ?? abort(404, 'Product not found');
 
         return new ProductResource($product);
     }
 
     public function store(StoreProductRequest $request): ProductResource
     {
-        $name = str_replace("'", "", $request->string('name')->toString());
-        // dd($name);
-        // $request->merge(['name' => $name]);
-        // dd($request->all());
-        $request->name = $name;
-        dd($request->all());
-        $product = Product::create($request->validated());
-        
+        $data = $request->validated();
+
+        if ($request->hasFile('picture')) {
+            $data['picture'] = $request->file('picture')->store(self::PICTURE_DIRECTORY, self::PICTURE_DISK);
+        }
+
+        $product = Product::create($data);
+
         // JsonResource otomatis 201 untuk model yang baru dibuat (wasRecentlyCreated)
         return new ProductResource($product);
     }
 
-    public function update(UpdateProductRequest $request, $id): ProductResource
+    /**
+     * Kirim file `picture` untuk mengganti gambar, atau `picture` kosong untuk menghapusnya.
+     */
+    public function update(UpdateProductRequest $request, string $id): ProductResource
     {
-        $product = Product::find($id);
+        $product = Product::find($id) ?? abort(404, 'Product not found');
+        $data = $request->validated();
+        $oldPicture = $product->picture;
 
-        if (!$product) {
-            throw new ApplicationException(404, 'Product not found');
+        if ($request->hasFile('picture')) {
+            $data['picture'] = $request->file('picture')->store(self::PICTURE_DIRECTORY, self::PICTURE_DISK);
         }
 
-        $product->update($request->validated());
+        $product->update($data);
+
+        if ($oldPicture && $oldPicture !== $product->picture) {
+            Storage::disk(self::PICTURE_DISK)->delete($oldPicture);
+        }
 
         return new ProductResource($product);
     }
 
-    public function destroy($id): Response
+    public function destroy(string $id): Response
     {
-        $product = Product::find($id);
-
-        if (!$product) {
-            throw new ApplicationException(404, 'Product not found');
-        }
+        $product = Product::find($id) ?? abort(404, 'Product not found');
 
         $product->delete();
+
+        if ($product->picture) {
+            Storage::disk(self::PICTURE_DISK)->delete($product->picture);
+        }
 
         return response()->noContent();
     }
